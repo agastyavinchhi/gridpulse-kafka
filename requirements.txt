@@ -1,0 +1,4 @@
+# Pipeline (producer + consumers). The dashboard has its own dashboard/requirements.txt.
+confluent-kafka>=2.6
+psycopg[binary]>=3.2
+python-dotenv>=1.0
