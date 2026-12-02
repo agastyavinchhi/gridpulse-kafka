@@ -4,7 +4,21 @@
 
 GridPulse streams electricity readings from 40 smart meters across a city into Apache Kafka. Consumers store every reading in Postgres, roll the stream up into per-minute grid load, and run an online forecasting model that flags faulty meters. A Streamlit dashboard shows all of it live.
 
+> **Note on the live link:** the deployed dashboard reads from a Supabase database. The badge reads **Live** while the pipeline is running and **Paused** when it is not, in which case the page shows the most recent run. Every chart is populated either way.
+
 ![Dashboard overview](docs/dashboard-overview.jpg)
+
+## Assignment checklist
+
+| Requirement | Where it is met | Details |
+|---|---|---|
+| **1. Source and producer** | [`pipeline/producer.py`](pipeline/producer.py), [`grid_simulator.py`](pipeline/grid_simulator.py) | Smart-meter readings (not the lab's orders) from a modelled simulator with daily load curves, weather, correlated noise and faults. 10 fields, including a unique id (`reading_id`), timestamp (`timestamp`), category (`building_type`) and numeric (`power_kw`). It starts with one command (`scripts/run_pipeline.sh`) and streams about 240 events/min until stopped. See [§2](#2-data-source). |
+| **2. Kafka** | [`docker-compose.yml`](docker-compose.yml) | Domain-named topic `meter-readings` (3 partitions). Each consumer has its own group: `meter-db-writer`, `grid-load-aggregator`, `meter-anomaly-detector`. The message key `meter_id` is justified in [§3, Message key](#message-key). |
+| **3. Database** | [`db/schema.sql`](db/schema.sql), [`pipeline/db_writer.py`](pipeline/db_writer.py) | Table `meter_readings` has one typed column per event field (no JSON). The row count grew by about 240 per minute in every run. See [§8](#8-outcome). |
+| **4. Stream processing** | [`pipeline/load_aggregator.py`](pipeline/load_aggregator.py) | 1-minute tumbling windows of grid load per building type, stored in the **table** `grid_load_minute` and published to the **second topic** `grid-load-per-minute`. They update every 5 s as events arrive; nothing is computed in the dashboard. See [§4](#4-stream-processing-per-minute-grid-load-derived-result). |
+| **5. Streamlit dashboard** | [`dashboard/app.py`](dashboard/app.py) | Auto-refreshes every 3 s (no button), 6 summary numbers, 5 domain charts, and the part 4 result shown as a chart and a table. Deployed at the link above. See [§6](#6-dashboard). |
+| **Repository and README** | this file, [`.env.example`](.env.example) | Architecture diagram in [§3](#3-architecture) and step-by-step run instructions in [§7](#7-run-it-yourself). No passwords or API keys are committed; real credentials live only in the gitignored `.env` and in Streamlit secrets. |
+| **Bonus: sequential modelling** | [`pipeline/anomaly_detector.py`](pipeline/anomaly_detector.py) | Online Holt forecast per meter with z-score anomaly detection, stored in `meter_forecasts` and on the topic `meter-anomalies`, and shown on the dashboard with forecast vs. actual and precision/recall. Results and limitations are in [§5](#5-bonus-sequential-anomaly-detection) and [§8](#8-outcome). |
 
 ---
 
@@ -135,7 +149,7 @@ If the pipeline is stopped, the page anchors its time range to the newest stored
 
 ## 7. Run it yourself
 
-Prerequisites: Docker Desktop and Python 3.11+ (tested with 3.14; Streamlit Cloud: pick 3.12 or 3.13).
+Prerequisites: Docker Desktop and Python 3.11+ (tested with 3.14; Streamlit Cloud: pick 3.12 or 3.13). On macOS the built-in `python3` is 3.9, which is too old. Use a newer one, e.g. `python3.12 -m venv .venv`.
 
 ```bash
 git clone https://github.com/agastyavinchhi/gridpulse-kafka.git && cd gridpulse-kafka
@@ -214,6 +228,7 @@ Verified end to end on local Docker (Kafka 4.1 KRaft + Postgres 16) on 2026-11-2
 | Consumer restart test | `meter-db-writer` and `grid-load-aggregator` stopped for 20 s: lag climbed to 80 messages, then returned to 0 within ~10 s of restart, with no lost or duplicate rows |
 | Anomaly detector (live) | 27 of 28 injected faults caught, 0 false alarms → precision 100 %, recall 96 % |
 | Same pipeline on **Supabase** (only `DATABASE_URL` changed) | 6 min run: 1681 sent = 1681 rows stored, +~240 rows/min, latency p50 0.79 s (over the internet), derived table updated every 5 s, detector 19 of 19 faults caught with 0 false alarms; whole database 12 MB |
+| Supabase totals after all runs (2026-12-02) | 2254 readings stored, 72 per-minute window rows, 2259 scored forecasts. After warm-up the detector flagged 32 readings, and all 32 were injected faults (none missed). |
 
 What the data shows: data centers and hospitals are the base load (~5 MW of the ~7–8 MW total). As the simulated evening turned into night, office and retail load fell away, and residential stayed flat with heating. The detector caught surges on small meters (a 46 kW home jumping to 141 kW) and on large ones (a data center jumping from 554 kW to 1.95 MW), as well as outages.
 
