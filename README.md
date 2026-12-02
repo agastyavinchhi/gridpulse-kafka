@@ -1,6 +1,6 @@
 # ⚡ GridPulse: a real-time smart-meter grid monitor on Apache Kafka
 
-**Live dashboard:** _DASHBOARD_URL_PLACEHOLDER_ (Streamlit Community Cloud)
+**Live dashboard:** https://gridpulse-kafka-hx8b2ilpqb5e2bdvxbfetc.streamlit.app/ (Streamlit Community Cloud)
 
 GridPulse streams electricity readings from 40 smart meters across a city into Apache Kafka. Consumers store every reading in Postgres, roll the stream up into per-minute grid load, and run an online forecasting model that flags faulty meters. A Streamlit dashboard shows all of it live.
 
