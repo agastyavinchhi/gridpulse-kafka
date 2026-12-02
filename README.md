@@ -18,7 +18,7 @@ GridPulse streams electricity readings from 40 smart meters across a city into A
 | **4. Stream processing** | [`pipeline/load_aggregator.py`](pipeline/load_aggregator.py) | 1-minute tumbling windows of grid load per building type, stored in the **table** `grid_load_minute` and published to the **second topic** `grid-load-per-minute`. They update every 5 s as events arrive; nothing is computed in the dashboard. See [§4](#4-stream-processing-per-minute-grid-load-derived-result). |
 | **5. Streamlit dashboard** | [`dashboard/app.py`](dashboard/app.py) | Auto-refreshes every 3 s (no button), 6 summary numbers, 5 domain charts, and the part 4 result shown as a chart and a table. Deployed at the link above. See [§6](#6-dashboard). |
 | **Repository and README** | this file, [`.env.example`](.env.example) | Architecture diagram in [§3](#3-architecture) and step-by-step run instructions in [§7](#7-run-it-yourself). No passwords or API keys are committed; real credentials live only in the gitignored `.env` and in Streamlit secrets. |
-| **Bonus: sequential modelling** | [`pipeline/anomaly_detector.py`](pipeline/anomaly_detector.py) | Online Holt forecast per meter with z-score anomaly detection, stored in `meter_forecasts` and on the topic `meter-anomalies`, and shown on the dashboard with forecast vs. actual and precision/recall. Results and limitations are in [§5](#5-bonus-sequential-anomaly-detection) and [§8](#8-outcome). |
+| **Bonus: Option B, sequential modelling** (Option A, Flink, not attempted) | [`pipeline/anomaly_detector.py`](pipeline/anomaly_detector.py) | Online Holt forecast per meter with z-score anomaly detection, stored in `meter_forecasts` and on the topic `meter-anomalies`, and shown on the dashboard with forecast vs. actual and precision/recall. Results and limitations are in [§5](#5-bonus-sequential-anomaly-detection) and [§8](#8-outcome). |
 
 ---
 
@@ -124,6 +124,8 @@ The connection string comes from `DATABASE_URL`. Moving from local Postgres to S
 The dashboard only reads this table. Nothing is computed in Streamlit.
 
 ## 5. Bonus: sequential anomaly detection
+
+**Expansion chosen: Option B, sequential modelling** (anomaly detection on a sequence of values). Option A, Apache Flink, was not attempted.
 
 [`anomaly_detector.py`](pipeline/anomaly_detector.py) keeps **one online model per meter**, updated as each reading arrives:
 
